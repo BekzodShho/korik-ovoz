@@ -100,7 +100,8 @@ let apiIx = Math.min(+(localStorage.getItem("korik_api_ix") || 0), APIS.length -
 async function api(path, body) {
   let err;
   for (let n = 0; n < APIS.length; n++) {
-    const ix = (apiIx + n) % APIS.length, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+    // server band bölsa javob kecikadi (navbat) — bu uzilish emas, şuning uçun uzoq kutamiz va zaxiraga ötmaymiz
+    const ix = (apiIx + n) % APIS.length, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), body ? 30000 : 15000);
     try {
       const r = await fetch(APIS[ix] + path, {method: body ? "POST" : "GET", signal: ctl.signal,
         headers: {"Content-Type": "application/json"},
@@ -109,7 +110,11 @@ async function api(path, body) {
       if (ix !== apiIx) { apiIx = ix; try { localStorage.setItem("korik_api_ix", ix); } catch (e) {} }
       if (!r.ok && r.status !== 429) throw new Error(r.status);
       return r.json();
-    } catch (e) { err = e; if (e.message && /^\d+$/.test(e.message) && +e.message < 500) throw e; }
+    } catch (e) {
+      err = e;
+      if (e.name === "AbortError") throw e;                                   // sekin, lekin işlayapti
+      if (e.message && /^\d+$/.test(e.message) && +e.message < 500) throw e;  // 401/400/429 — boşqa manzil ham şunday
+    }
     finally { clearTimeout(tm); }
   }
   throw err;
@@ -171,6 +176,7 @@ async function vote(id, el) {
     if (r.results) render(r.results);
     if (r.status === "need_sub") return showSubscribe(r);
     if (r.status === "challenge" && r.bot_link) return openLink(r.bot_link);
+    if (r.status === "queued") startPoll();  // ovoz fonda hisoblanadi — holat 2 s da yangilanib turadi
     if (r.status === "ok" || r.status === "already") {
       if (!(r.results && r.results.my_vote)) await refresh();
       tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
@@ -178,7 +184,8 @@ async function vote(id, el) {
     if (r.message) tg && tg.showAlert ? tg.showAlert(r.message) : alert(r.message);
   } catch (e) {
     const code = /^\d+$/.test(e && e.message) ? +e.message : 0;
-    const m = code === 401 || code === 403 ? "Sahifani botdagi tugma orqali oçing"
+    const m = e && e.name === "AbortError" ? "Server hozir juda band. Bir daqiqadan keyin qayta bosing."
+      : code === 401 || code === 403 ? "Sahifani botdagi tugma orqali oçing"
       : code ? `Xatolik yuz berdi (kod ${code}). Birozdan keyin qayta urinib köring.`
       : "Server bilan aloqa bölmadi. Internetni tekşirib, qayta urinib köring.";
     tg && tg.showAlert ? tg.showAlert(m) : alert(m);
