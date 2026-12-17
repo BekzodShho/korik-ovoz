@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Eng faol oliy harbiy ta’lim muassasasi</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script>window.KORIK_API = "https://bekzod.tail697cf6.ts.net:10000";</script>
+<script>window.KORIK_API = ["https://engfaol.best", "https://bekzod.tail697cf6.ts.net:10000"];</script>
 <style>
 :root{--bg:#07111f;--panel:#0d1c33;--panel2:#11243f;--line:#1d3557;--line2:#274872;
   --gold:#d9b35c;--gold2:#f0d48c;--text:#e9eff8;--muted:#8ea2bf;--dim:#61779a;--ok:#3fcf8e;--bad:#ef6a6a}
@@ -93,13 +93,26 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n || 0).toLocaleString("ru-RU");
 
-// Sahifa GitHub Pages'da bölsa API server manzili alohida (window.KORIK_API), aks holda şu server
-const API = (window.KORIK_API || "").replace(/\/$/, "");
+// Sahifa GitHub Pages'da bölsa API server manzillari alohida (window.KORIK_API — bir nechta, zaxira bilan).
+// Birinçisi oçilmasa (operator tössa yoki tunnel öçgan bölsa) keyingisiga ötadi va uni eslab qoladi.
+const APIS = [].concat(window.KORIK_API || "").map(u => u.replace(/\/$/, ""));
+let apiIx = Math.min(+(localStorage.getItem("korik_api_ix") || 0), APIS.length - 1);
 async function api(path, body) {
-  const r = await fetch(API + path, {method: body ? "POST" : "GET", headers: {"Content-Type": "application/json"},
-    body: body ? JSON.stringify(Object.assign({initData}, body)) : undefined});
-  if (!r.ok && r.status !== 429) throw new Error(r.status);
-  return r.json();
+  let err;
+  for (let n = 0; n < APIS.length; n++) {
+    const ix = (apiIx + n) % APIS.length, ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch(APIS[ix] + path, {method: body ? "POST" : "GET", signal: ctl.signal,
+        headers: {"Content-Type": "application/json"},
+        body: body ? JSON.stringify(Object.assign({initData}, body)) : undefined});
+      if (r.status >= 500 && r.status !== 503 && n < APIS.length - 1) throw new Error(r.status);  // tunnel xatosi (502/530)
+      if (ix !== apiIx) { apiIx = ix; try { localStorage.setItem("korik_api_ix", ix); } catch (e) {} }
+      if (!r.ok && r.status !== 429) throw new Error(r.status);
+      return r.json();
+    } catch (e) { err = e; if (e.message && /^\d+$/.test(e.message) && +e.message < 500) throw e; }
+    finally { clearTimeout(tm); }
+  }
+  throw err;
 }
 function openLink(l) { tg && tg.openTelegramLink ? tg.openTelegramLink(l) : window.open(l, "_blank"); }
 
