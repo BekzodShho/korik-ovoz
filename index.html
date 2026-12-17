@@ -176,7 +176,13 @@ async function vote(id, el) {
       tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
     }
     if (r.message) tg && tg.showAlert ? tg.showAlert(r.message) : alert(r.message);
-  } catch (e) { const m = "Sahifani botdagi tugma orqali oçing"; tg && tg.showAlert ? tg.showAlert(m) : alert(m); }
+  } catch (e) {
+    const code = /^\d+$/.test(e && e.message) ? +e.message : 0;
+    const m = code === 401 || code === 403 ? "Sahifani botdagi tugma orqali oçing"
+      : code ? `Xatolik yuz berdi (kod ${code}). Birozdan keyin qayta urinib köring.`
+      : "Server bilan aloqa bölmadi. Internetni tekşirib, qayta urinib köring.";
+    tg && tg.showAlert ? tg.showAlert(m) : alert(m);
+  }
   finally { if (el) el.style.opacity = ""; }
 }
 async function refresh() {
